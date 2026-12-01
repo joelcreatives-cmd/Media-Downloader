@@ -18,6 +18,7 @@ plus **ffmpeg** (merging HD video+audio, MP3 conversion, embedding subtitles).
 - 🎵 **Audio** extraction to **MP3** (192 kbps)
 - 🖼️ **Images & media** — photo posts and carousels (and any videos in them)
 - 📃 **Playlists & channels** (YouTube) — grab the whole thing in one click
+- ➕ **Queue many links** — click **+ Add another link** for a new field per link (or paste several at once); they download one after another, each with its own progress, Retry and Reveal
 - 💬 **Subtitles** (YouTube) — download captions and embed them
 - 🔑 **Use login from your browser** — optional cookies for posts that require being signed in
 - 📁 **Choose where to save** — native folder picker (or paste any path); remembered between sessions
@@ -31,6 +32,28 @@ dependencies the first time, then launches the app and opens your browser at
 <http://127.0.0.1:5005>.
 
 ## Quick start (macOS)
+
+### Dock app (no Terminal)
+
+Run this once to build **Media Downloader.app** in `~/Applications`:
+
+```bash
+mac/build-app.sh
+```
+
+Open it from `~/Applications` (or Spotlight), then right-click its Dock icon →
+**Options → Keep in Dock**. It runs everything in the background, with no Terminal window:
+
+- **Click** to start the app and open it in your browser (the first launch sets up
+  Python and the dependencies by itself; a notification says so).
+- **Click again** while it's running to bring the page back.
+- **Quit** (right-click the Dock icon) to stop it.
+
+Output goes to `~/Library/Logs/Media Downloader.log`. The app remembers this
+folder's location, so re-run `mac/build-app.sh` if you move the project. The icon
+is `mac/AppIcon.png`, drawn by `mac/make_icon.py`.
+
+### Or with Terminal
 
 Double-click **`run.command`** (first time: right-click → Open if macOS blocks
 it). It builds the virtual environment with a modern Python (via `uv` if
@@ -150,6 +173,16 @@ bot wall; redo the matching step.
 > With both pieces in place you usually no longer need a YouTube `cookies.txt` for
 > ordinary public videos. Cookies still help for age-restricted or members-only
 > content.
+
+## Every video is a plain MP4 (H.264 + AAC)
+
+Every downloaded video ends up as an `.mp4` with H.264 video and AAC audio, the
+one combination that plays on Mac (QuickTime/Photos), iPhone and Windows without
+add-ons. Up to 1080p the app picks those streams directly, so there's no extra
+step. YouTube serves 1440p/4K only as AV1/VP9, and some sites serve `.webm`;
+those are converted after downloading ("Converting to MP4"). On a Mac this uses
+the hardware encoder (about 3 minutes for a 4-minute 4K video on an M2); on
+Windows it uses libx264. Audio-only downloads stay MP3.
 
 ## ffmpeg
 
