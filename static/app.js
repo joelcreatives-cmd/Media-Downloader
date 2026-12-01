@@ -65,8 +65,7 @@ function show(el) { el.classList.remove("hidden"); }
 function hide(el) { el.classList.add("hidden"); }
 
 // ---- fetch info ------------------------------------------------------------
-async function fetchInfo() {
-  const url = $("url").value.trim();
+async function fetchInfo(url) {
   if (!url) return;
   state.url = url;
 
@@ -74,7 +73,7 @@ async function fetchInfo() {
   msg.className = "msg loading";
   msg.textContent = "Detecting…";
   $("fetch").disabled = true;
-  hide($("preview")); hide($("progress")); hide($("done"));
+  hide($("preview"));
 
   try {
     const res = await fetch("/api/info", {
@@ -143,6 +142,7 @@ function renderPreview(data) {
   else hide($("hint"));
 
   applyMode();
+  $("download").textContent = running ? "Add to queue" : "Download";
   show($("preview"));
 }
 
@@ -201,125 +201,394 @@ function chosenContent() {
   return $("audioOnly").checked ? "audio" : "video";
 }
 
-async function startDownload() {
-  const content = chosenContent();
-  const params = {
-    url: state.url,
-    content: content,
-    quality: $("quality").value,
-    subs: $("subs").checked,
-    subLangs: $("subLangs").value,
-    playlist: state.isPlaylist && $("playlist").checked,
+// ---- links -------------------------------------------------------------------
+// Pull every link out of the box: one per line, or separated by spaces/commas.
+function parseLinks(text) {
+  const found = (text || "").match(/(?:https?:\/\/|www\.)[^\s,<>"']+/gi) || [];
+  const seen = new Set();
+  const out = [];
+  for (let u of found) {
+    if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+    if (!seen.has(u)) { seen.add(u); out.push(u); }
+  }
+  return out;
+}
+
+// ---- link fields ---------------------------------------------------------------
+// One field per link; the + button adds another. Pasting several links into a
+// field spreads them out over new fields.
+const linkInputs = () => [...document.querySelectorAll("#linkRows .link-input")];
+
+function addLinkRow(value = "", focus = true) {
+  const row = $("linkRowTpl").content.firstElementChild.cloneNode(true);
+  const input = row.querySelector(".link-input");
+  input.value = value;
+  input.addEventListener("input", refreshFetchLabel);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); go(); }
+  });
+  input.addEventListener("paste", (e) => {
+    const text = (e.clipboardData || window.clipboardData).getData("text");
+    const links = parseLinks(text);
+    if (links.length < 2) return;           // a normal single paste
+    e.preventDefault();
+    input.value = links[0];
+    let after = row;
+    links.slice(1).forEach((u) => {
+      const r = addLinkRow(u, false);
+      after.after(r);
+      after = r;
+    });
+    syncLinkRows();
+  });
+  row.querySelector(".link-remove").addEventListener("click", () => {
+    row.remove();
+    if (!linkInputs().length) addLinkRow();
+    syncLinkRows();
+    linkInputs().slice(-1)[0].focus();
+  });
+  $("linkRows").appendChild(row);
+  syncLinkRows();
+  if (focus) input.focus();
+  return row;
+}
+
+function syncLinkRows() {
+  const rows = [...document.querySelectorAll("#linkRows .link-row")];
+  // A lone field needs no remove button.
+  rows.forEach((r) => r.querySelector(".link-remove").classList.toggle("hidden", rows.length === 1));
+  refreshFetchLabel();
+}
+
+function resetLinkRows() {
+  $("linkRows").innerHTML = "";
+  addLinkRow("", false);
+}
+
+function allLinks() {
+  return parseLinks(linkInputs().map((i) => i.value).join("\n"));
+}
+
+function refreshFetchLabel() {
+  const n = allLinks().length;
+  $("fetch").querySelector(".btn-label").textContent = n > 1 ? `Queue ${n} links` : "Fetch";
+}
+
+// Fetch button / Enter: one link opens the preview, several open the batch card.
+function go() {
+  const links = allLinks();
+  if (!links.length) {
+    // Not a recognisable link; let the server explain what's wrong with it.
+    const raw = linkInputs().map((i) => i.value.trim()).find(Boolean);
+    if (raw) { hide($("bulk")); fetchInfo(raw); }
+    return;
+  }
+  if (links.length > 1) {
+    showBulk(links);
+  } else {
+    hide($("bulk"));
+    fetchInfo(links[0]);
+  }
+}
+
+// ---- batch (several links) -----------------------------------------------------
+let bulkLinks = [];
+
+function showBulk(links) {
+  bulkLinks = links;
+  hide($("preview"));
+  $("fetchMsg").className = "msg";
+  $("fetchMsg").textContent = "";
+  $("bulkTitle").textContent = `${links.length} links`;
+  const ul = $("bulkList");
+  ul.innerHTML = "";
+  links.forEach((u) => {
+    const li = document.createElement("li");
+    li.textContent = u;
+    li.title = u;
+    ul.appendChild(li);
+  });
+  $("bulkAdd").textContent = `Add ${links.length} to queue`;
+  syncBulkOptions();
+  show($("bulk"));
+}
+
+function syncBulkOptions() {
+  const t = $("bulkType").value;
+  $("bulkQualityOpt").classList.toggle("hidden", t === "audio" || t === "images");
+}
+
+function addBulkToQueue() {
+  const type = $("bulkType").value;
+  const base = {
+    quality: $("bulkQuality").value,
+    subs: false,
+    subLangs: "en",
     ...cookieParams(),
     dest: currentDest(),
   };
+  bulkLinks.forEach((url) => {
+    enqueue({
+      url,
+      title: "",
+      want: type,                         // "auto" is resolved when its turn comes
+      allowPlaylist: $("bulkPlaylist").checked,
+      params: { ...base, url },
+    });
+  });
+  bulkLinks = [];
+  hide($("bulk"));
+  resetLinkRows();
+}
 
-  $("download").disabled = true;
-  $("fetch").disabled = true;
-  hide($("done"));
-  show($("progress"));
-  $("progStage").textContent = "Starting…";
-  $("progItem").textContent = "";
-  $("progStats").textContent = "";
-  $("progPct").textContent = content === "images" ? "" : "0%";
-  $("barFill").style.width = "0%";
-  $("barFill").classList.toggle("indeterminate", content === "images");
+// ---- queue ---------------------------------------------------------------------
+// Downloads run one at a time, in order. Each item keeps the settings it was
+// added with, so changing options or the folder later only affects new items.
+const queue = [];
+let qSeq = 0;
+let running = null;
 
+function enqueue(item) {
+  item.id = ++qSeq;
+  item.status = "waiting";
+  item.pct = 0;
+  item.stage = "";
+  item.stats = "";
+  item.files = [];
+  queue.push(item);
+  renderQueue();
+  runNext();
+}
+
+// Single-link path: the preview's Download button adds one fully-set-up item.
+function enqueueFromPreview() {
+  const content = chosenContent();
+  enqueue({
+    url: state.url,
+    title: $("pvTitle").textContent || state.url,
+    want: content,
+    params: {
+      url: state.url,
+      content,
+      quality: $("quality").value,
+      subs: $("subs").checked,
+      subLangs: $("subLangs").value,
+      playlist: state.isPlaylist && $("playlist").checked,
+      ...cookieParams(),
+      dest: currentDest(),
+    },
+  });
+  hide($("preview"));
+  resetLinkRows();
+}
+
+async function resolveItem(item) {
+  // Look the link up first: gives the title, and for "auto" decides between
+  // video and images, and spots playlists.
+  item.stage = "Reading link…";
+  renderQueue();
+  const res = await fetch("/api/info", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url: item.url, ...cookieParams() }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Could not read that link.");
+  item.title = data.title || item.title || item.url;
+  const isPlaylist = data.type === "playlist";
+  let content = item.want;
+  if (content === "auto") content = (isPlaylist || data.type === "video") ? "video" : "images";
+  item.params.content = content;
+  item.params.playlist = isPlaylist && item.allowPlaylist;
+  if (isPlaylist && !item.allowPlaylist) item.title += " (first video only)";
+}
+
+async function runNext() {
+  if (running) return;
+  const item = queue.find((q) => q.status === "waiting");
+  renderQueue();
+  if (!item) return;
+  running = item;
+  item.status = "running";
+  item.error = "";
   try {
+    if (!item.params.content || item.want === "auto" || !item.title) await resolveItem(item);
+    item.stage = "Starting…";
+    renderQueue();
     const res = await fetch("/api/download", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(params),
+      body: JSON.stringify(item.params),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Could not start download.");
-    listenProgress(data.job_id);
+    await followJob(item, data.job_id);
   } catch (e) {
-    $("progStage").textContent = "Error: " + e.message;
-    $("barFill").classList.remove("indeterminate");
-    $("download").disabled = false;
-    $("fetch").disabled = false;
+    item.status = "error";
+    item.error = e.message;
   }
+  // YouTube now and then answers a stream request with a one-off 403; trying
+  // again a moment later almost always works, so retry those once by itself.
+  if (item.status === "error" && /403/.test(item.error || "") && !item.autoRetried) {
+    item.autoRetried = true;
+    item.status = "waiting";
+    item.stage = "";
+    item.stats = "";
+    item.error = "";
+  }
+  running = null;
+  renderQueue();
+  runNext();
 }
 
-function listenProgress(jobId) {
-  const es = new EventSource(`/api/progress/${jobId}`);
-
-  es.onmessage = (ev) => {
-    const d = JSON.parse(ev.data);
-
-    if (d.status === "downloading") {
-      $("barFill").classList.remove("indeterminate");
-      $("progStage").textContent = chosenContent() === "audio" ? "Downloading audio" : "Downloading";
-      $("barFill").style.width = d.percent + "%";
-      $("progPct").textContent = d.percent + "%";
-      if (d.item && d.item_count) $("progItem").textContent = `Item ${d.item} of ${d.item_count}`;
-      const stats = [];
-      if (d.total) stats.push(`${fmtBytes(d.downloaded)} / ${fmtBytes(d.total)}`);
-      if (d.speed) stats.push(`${fmtBytes(d.speed)}/s`);
-      if (d.eta) stats.push(`ETA ${fmtDuration(d.eta)}`);
-      $("progStats").textContent = stats.join("  ·  ");
-    } else if (d.status === "images") {
-      $("barFill").classList.add("indeterminate");
-      $("progStage").textContent = "Downloading media";
-      $("progPct").textContent = d.count + (d.count === 1 ? " file" : " files");
-      $("progStats").textContent = d.latest ? "Latest: " + d.latest : "";
-    } else if (d.status === "processing") {
-      $("progStage").textContent = (d.stage || "Processing") + "…";
-      $("progStats").textContent = "";
-    } else if (d.status === "complete") {
-      es.close();
-      finishUp(d);
-    } else if (d.status === "error") {
-      es.close();
-      $("barFill").classList.remove("indeterminate");
-      $("progStage").textContent = "Error";
-      $("progStats").textContent = d.message || "";
-      $("download").disabled = false;
-      $("fetch").disabled = false;
-    }
-  };
-
-  es.onerror = () => {
-    es.close();
-    $("download").disabled = false;
-    $("fetch").disabled = false;
-  };
+function followJob(item, jobId) {
+  return new Promise((resolve) => {
+    const es = new EventSource(`/api/progress/${jobId}`);
+    const end = () => { es.close(); resolve(); };
+    es.onmessage = (ev) => {
+      const d = JSON.parse(ev.data);
+      if (d.status === "downloading") {
+        item.pct = d.percent || 0;
+        item.stage = item.params.content === "audio" ? "Downloading audio" : "Downloading";
+        if (d.item && d.item_count) item.stage += ` · item ${d.item} of ${d.item_count}`;
+        const stats = [];
+        if (d.total) stats.push(`${fmtBytes(d.downloaded)} / ${fmtBytes(d.total)}`);
+        if (d.speed) stats.push(`${fmtBytes(d.speed)}/s`);
+        if (d.eta) stats.push(`ETA ${fmtDuration(d.eta)}`);
+        item.stats = stats.join("  ·  ");
+      } else if (d.status === "images") {
+        item.pct = -1;
+        item.stage = "Downloading media";
+        item.stats = d.count + (d.count === 1 ? " file" : " files");
+      } else if (d.status === "processing") {
+        item.pct = -1;
+        item.stage = (d.stage || "Processing") + "…";
+        item.stats = "";
+      } else if (d.status === "complete") {
+        item.status = "done";
+        item.files = d.files || [];
+        item.dest = d.dest || item.params.dest;
+        lastDest = item.dest;
+        end();
+      } else if (d.status === "error") {
+        item.status = "error";
+        item.error = d.message || "Download failed.";
+        end();
+      }
+      renderQueue();
+    };
+    es.onerror = () => {
+      if (item.status === "running") {
+        item.status = "error";
+        item.error = "Lost connection to the app.";
+      }
+      end();
+    };
+  });
 }
 
-function finishUp(d) {
-  hide($("progress"));
-  $("barFill").classList.remove("indeterminate");
-  lastDest = d.dest || currentDest();
-  $("savedTo").textContent = lastDest ? "Saved to " + lastDest : "";
-  const ul = $("fileList");
+function removeItem(id) {
+  const i = queue.findIndex((q) => q.id === id);
+  if (i >= 0 && queue[i].status !== "running") queue.splice(i, 1);
+  renderQueue();
+}
+
+function retryItem(id) {
+  const item = queue.find((q) => q.id === id);
+  if (!item) return;
+  item.status = "waiting";
+  item.pct = 0;
+  item.stage = "";
+  item.stats = "";
+  item.error = "";
+  renderQueue();
+  runNext();
+}
+
+function clearFinished() {
+  for (let i = queue.length - 1; i >= 0; i--) {
+    if (queue[i].status === "done") queue.splice(i, 1);
+  }
+  renderQueue();
+}
+
+function smallBtn(label, title, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "q-btn";
+  b.textContent = label;
+  if (title) b.title = title;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function renderQueue() {
+  const card = $("queue");
+  if (!queue.length) { hide(card); return; }
+  show(card);
+
+  const done = queue.filter((q) => q.status === "done").length;
+  const failed = queue.filter((q) => q.status === "error").length;
+  const waiting = queue.filter((q) => q.status === "waiting").length;
+  const parts = [`${done} of ${queue.length} done`];
+  if (running) parts.push("downloading");
+  if (waiting) parts.push(`${waiting} waiting`);
+  if (failed) parts.push(`${failed} failed`);
+  $("queueSummary").textContent = parts.join(" · ");
+  $("clearDone").classList.toggle("hidden", !done);
+
+  const ul = $("queueList");
   ul.innerHTML = "";
-  (d.files || []).forEach((full) => {
+  queue.forEach((item, idx) => {
     const li = document.createElement("li");
+    li.className = "q-item q-" + item.status;
 
-    const span = document.createElement("span");
-    span.className = "fname";
-    span.textContent = full.split(/[\\/]/).pop();
-    span.title = full;
+    const top = document.createElement("div");
+    top.className = "q-top";
+    const num = document.createElement("span");
+    num.className = "q-num";
+    num.textContent = idx + 1;
+    const name = document.createElement("div");
+    name.className = "q-name";
+    name.textContent = item.title || item.url;
+    name.title = item.url;
+    const actions = document.createElement("div");
+    actions.className = "q-actions";
 
-    const btn = document.createElement("button");
-    btn.className = "reveal";
-    btn.textContent = "Reveal";
-    btn.title = "Show this file in its folder";
-    btn.addEventListener("click", () => revealFile(full, btn));
+    if (item.status === "waiting") {
+      actions.appendChild(smallBtn("Remove", "Take this link out of the queue", () => removeItem(item.id)));
+    } else if (item.status === "error") {
+      actions.appendChild(smallBtn("Retry", "Try this link again", () => retryItem(item.id)));
+      actions.appendChild(smallBtn("Remove", "", () => removeItem(item.id)));
+    } else if (item.status === "done") {
+      if (item.files.length === 1) {
+        actions.appendChild(smallBtn("Reveal", "Show this file in its folder", (e) => revealFile(item.files[0], e.target)));
+      } else {
+        actions.appendChild(smallBtn("Open folder", "", () => openFolder(item.dest)));
+      }
+    }
+    top.append(num, name, actions);
+    li.appendChild(top);
 
-    li.appendChild(span);
-    li.appendChild(btn);
+    const status = document.createElement("div");
+    status.className = "q-status";
+    if (item.status === "waiting") status.textContent = "Waiting";
+    else if (item.status === "running") status.textContent = [item.stage || "Starting…", item.stats].filter(Boolean).join("  ·  ");
+    else if (item.status === "done") status.textContent = `Done · ${item.files.length} file${item.files.length === 1 ? "" : "s"}`;
+    else if (item.status === "error") status.textContent = "Failed: " + item.error;
+    li.appendChild(status);
+
+    if (item.status === "running") {
+      const bar = document.createElement("div");
+      bar.className = "bar q-bar";
+      const fill = document.createElement("div");
+      fill.className = "fill" + (item.pct < 0 ? " indeterminate" : "");
+      if (item.pct >= 0) fill.style.width = item.pct + "%";
+      bar.appendChild(fill);
+      li.appendChild(bar);
+    }
     ul.appendChild(li);
   });
-  if (!d.files || !d.files.length) {
-    const li = document.createElement("li");
-    li.textContent = `${d.count || 0} file(s) saved.`;
-    ul.appendChild(li);
-  }
-  show($("done"));
-  $("download").disabled = false;
-  $("fetch").disabled = false;
 }
 
 async function revealFile(path, btn) {
@@ -419,9 +688,21 @@ async function browseCookieFile() {
   }
 })();
 
-$("fetch").addEventListener("click", fetchInfo);
-$("url").addEventListener("keydown", (e) => { if (e.key === "Enter") fetchInfo(); });
-$("download").addEventListener("click", startDownload);
+$("fetch").addEventListener("click", go);
+$("addLink").addEventListener("click", () => addLinkRow());
+resetLinkRows();
+$("download").addEventListener("click", enqueueFromPreview);
+$("bulkAdd").addEventListener("click", addBulkToQueue);
+$("bulkCancel").addEventListener("click", () => { bulkLinks = []; hide($("bulk")); });
+$("bulkType").addEventListener("change", syncBulkOptions);
+$("clearDone").addEventListener("click", clearFinished);
+window.addEventListener("beforeunload", (e) => {
+  // Leaving the page drops the queue; warn while work is pending.
+  if (queue.some((q) => q.status === "waiting" || q.status === "running")) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
 $("dest").addEventListener("input", () => localStorage.setItem(DEST_KEY, currentDest()));
 $("cookies").addEventListener("change", async () => {
   const v = $("cookies").value;

@@ -15,6 +15,7 @@ import os
 import queue
 import shutil
 import subprocess
+import re
 import sys
 import threading
 import uuid
@@ -34,6 +35,7 @@ except Exception:  # noqa: BLE001
 
 from flask import Flask, Response, jsonify, render_template, request
 from yt_dlp import YoutubeDL
+from yt_dlp.postprocessor import PostProcessor
 
 try:
     import tkinter
@@ -505,8 +507,8 @@ def build_opts(job_id, params, base_dir):
         # Keep the highest resolution allowed, but at that resolution prefer
         # H.264 video and AAC audio. yt-dlp's default favours VP9/AV1 + Opus,
         # which merge into an .mp4 that Apple devices (QuickTime, Photos,
-        # iPhone) can't open. YouTube only serves H.264 up to 1080p, so 1440p
-        # and 4K still come down as VP9/AV1.
+        # iPhone) can't open. YouTube only serves H.264 up to 1080p; 1440p and
+        # 4K come down as VP9/AV1 and CompatMP4PP converts them afterwards.
         opts["format_sort"] = ["res", "vcodec:h264", "acodec:aac"]
 
     if want_subs:
@@ -520,11 +522,112 @@ def build_opts(job_id, params, base_dir):
     return opts
 
 
+VIDEO_EXTS = (".mp4", ".webm", ".mkv", ".mov", ".m4v", ".flv", ".avi", ".3gp", ".ts")
+
+
+def _probe_codecs(path):
+    """Return (video_codec, audio_codec) of a file using `ffmpeg -i`, '' if none.
+    (The bundled ffmpeg ships without ffprobe, so parse its stream listing.)"""
+    ffmpeg = os.path.join(FFMPEG_DIR, "ffmpeg") if FFMPEG_DIR else "ffmpeg"
+    out = subprocess.run([ffmpeg, "-hide_banner", "-i", path],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+    vcodec = acodec = ""
+    for line in out.splitlines():
+        line = line.strip()
+        if not line.startswith("Stream #") or "(attached pic)" in line:
+            continue
+        m = re.search(r"\b(Video|Audio): (\w+)", line)
+        if not m:
+            continue
+        if m.group(1) == "Video" and not vcodec:
+            vcodec = m.group(2).lower()
+        elif m.group(1) == "Audio" and not acodec:
+            acodec = m.group(2).lower()
+    return vcodec, acodec
+
+
+def make_compatible(path, on_start=None):
+    """Make a downloaded video a plain H.264 + AAC .mp4, the one combination that
+    plays everywhere: QuickTime/Photos on Mac, every iPhone, and the stock
+    Windows players (HEVC needs a paid add-on there, AV1/VP9/Opus don't work on
+    Apple). Already-compatible files are left untouched; files whose streams are
+    fine but sit in another container (.webm/.mkv/...) are only re-wrapped.
+    Converts on the Mac's hardware encoder when available. Returns the final path.
+    """
+    if not path.lower().endswith(VIDEO_EXTS) or not os.path.isfile(path):
+        return path
+    vcodec, acodec = _probe_codecs(path)
+    if not vcodec:
+        return path  # audio-only or unreadable: leave it
+    ok_video = vcodec == "h264"
+    ok_audio = acodec in ("", "aac")
+    is_mp4 = path.lower().endswith(".mp4")
+    if ok_video and ok_audio and is_mp4:
+        return path
+
+    if on_start:
+        on_start()
+    ffmpeg = os.path.join(FFMPEG_DIR, "ffmpeg") if FFMPEG_DIR else "ffmpeg"
+    final = os.path.splitext(path)[0] + ".mp4"
+    tmp = os.path.splitext(path)[0] + ".convert.tmp.mp4"
+    cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", path,
+           "-map", "0:v:0", "-map", "0:a:0?", "-map", "0:s?", "-c:s", "mov_text"]
+    if ok_video:
+        cmd += ["-c:v", "copy"]
+    elif sys.platform == "darwin":
+        cmd += ["-c:v", "h264_videotoolbox", "-q:v", "65", "-profile:v", "high",
+                "-pix_fmt", "yuv420p"]
+    else:
+        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                "-profile:v", "high", "-pix_fmt", "yuv420p"]
+    cmd += ["-c:a", "copy"] if ok_audio else ["-c:a", "aac", "-b:a", "192k"]
+    cmd += ["-movflags", "+faststart", tmp]
+
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0 and "-c:s" in cmd:
+        # Some subtitle formats can't become mov_text; retry without them.
+        i = cmd.index("-map", cmd.index("0:a:0?"))
+        cmd = cmd[:i] + cmd[i + 4:]
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0 or not os.path.exists(tmp):
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        print(f"[warn] MP4 conversion failed for {path}: {proc.stderr.strip()[-300:]}")
+        return path
+    os.replace(tmp, final)
+    if final != path and os.path.exists(path):
+        os.remove(path)
+    return final
+
+
+class CompatMP4PP(PostProcessor):
+    """yt-dlp hook that runs make_compatible() on each finished video."""
+
+    def __init__(self, ydl, on_start):
+        super().__init__(ydl)
+        self._on_start = on_start
+
+    def run(self, info):
+        path = info.get("filepath")
+        if path:
+            info["filepath"] = make_compatible(path, self._on_start)
+        return [], info
+
+
 def run_ytdlp(job_id, params, base_dir):
     job = JOBS[job_id]
     try:
         opts = build_opts(job_id, params, base_dir)
         with YoutubeDL(opts) as ydl:
+            if (params.get("content") or "video").lower() != "audio":
+                ydl.add_post_processor(
+                    CompatMP4PP(
+                        ydl,
+                        lambda: push(job_id, {"status": "processing",
+                                              "stage": "Converting to MP4"}),
+                    ),
+                    when="post_process",
+                )
             ydl.add_post_hook(lambda fn: job["files"].append(fn))
             ydl.download([params["url"]])
         files, seen = [], set()
@@ -609,9 +712,17 @@ def run_gallerydl(job_id, url, base_dir, platform, cookies, cookiefile):
     err_thread.join(timeout=2)
 
     files = []
+    announced = []
+
+    def announce():
+        if not announced:
+            announced.append(1)
+            push(job_id, {"status": "processing", "stage": "Converting to MP4"})
+
     for root, _dirs, names in os.walk(sub):
         for name in names:
-            files.append(os.path.abspath(os.path.join(root, name)))
+            full = os.path.abspath(os.path.join(root, name))
+            files.append(make_compatible(full, announce))
     files.sort()
 
     if files:

@@ -58,22 +58,37 @@
 
     <!-- Search / link bar -->
     <div class="search">
-      <div class="search-field">
-        <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-        </svg>
-        <input id="url" type="text" placeholder="Paste a video, post, playlist or profile link…" spellcheck="false" autocomplete="off" />
+      <div class="link-fields">
+        <div id="linkRows"></div>
+        <button id="addLink" type="button" class="add-link" title="Add another link field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          Add another link
+        </button>
       </div>
       <button id="fetch" type="button" class="btn-primary">
         <span class="btn-label">Fetch</span>
       </button>
     </div>
 
+    <!-- One link field; the + button clones it -->
+    <template id="linkRowTpl">
+      <div class="search-field link-row">
+        <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        </svg>
+        <input class="link-input" type="text" placeholder="Paste a video, post, playlist or profile link…" spellcheck="false" autocomplete="off" />
+        <button type="button" class="link-remove" title="Remove this link" aria-label="Remove this link">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+    </template>
+
     <div class="chips" aria-hidden="true">
       <span class="chip"><span class="dot"></span> Video &amp; audio (MP3)</span>
       <span class="chip"><span class="dot"></span> Images &amp; galleries</span>
       <span class="chip"><span class="dot"></span> Playlists in bulk</span>
+      <span class="chip"><span class="dot"></span> Queue many links</span>
     </div>
 
     <div id="fetchMsg" class="msg"></div>
@@ -151,25 +166,60 @@
       <div id="hint" class="hint hidden"></div>
     </section>
 
-    <!-- Progress -->
-    <section id="progress" class="card hidden">
-      <div class="prog-head">
-        <span id="progStage">Starting…</span>
-        <span id="progItem" class="muted"></span>
+    <!-- Several links pasted: options for the whole batch -->
+    <section id="bulk" class="card hidden">
+      <div class="bulk-head">
+        <div>
+          <div id="bulkTitle" class="title"></div>
+          <div class="meta">Each link downloads one after another with these settings.</div>
+        </div>
+        <button id="bulkCancel" type="button" class="btn-link">Cancel</button>
       </div>
-      <div class="bar"><div id="barFill" class="fill"></div></div>
-      <div class="prog-foot">
-        <span id="progPct">0%</span>
-        <span id="progStats" class="muted"></span>
+      <ul id="bulkList" class="bulk-list"></ul>
+      <div class="options">
+        <div class="opt">
+          <label for="bulkType">Download as</label>
+          <select id="bulkType">
+            <option value="auto">Auto (video, or images for photo posts)</option>
+            <option value="video">Video</option>
+            <option value="audio">Audio only (MP3)</option>
+            <option value="images">Images &amp; media</option>
+          </select>
+        </div>
+        <div class="opt" id="bulkQualityOpt">
+          <label for="bulkQuality">Quality</label>
+          <select id="bulkQuality">
+            <option value="best">Best available</option>
+            <option value="2160">4K · 2160p</option>
+            <option value="1440">1440p</option>
+            <option value="1080">1080p</option>
+            <option value="720">720p</option>
+            <option value="480">480p</option>
+            <option value="360">360p</option>
+          </select>
+        </div>
+        <div class="opt">
+          <label class="check">
+            <input type="checkbox" id="bulkPlaylist" checked /> Whole playlist for playlist links
+          </label>
+        </div>
       </div>
+      <button id="bulkAdd" type="button" class="btn-primary big">Add to queue</button>
     </section>
 
-    <!-- Done -->
-    <section id="done" class="card hidden">
-      <h3>Done</h3>
-      <div id="savedTo" class="meta"></div>
-      <ul id="fileList"></ul>
-      <button id="openFolder2" type="button" class="btn-primary">Open folder</button>
+    <!-- Download queue -->
+    <section id="queue" class="card hidden">
+      <div class="queue-head">
+        <div>
+          <h3 class="queue-title">Queue</h3>
+          <div id="queueSummary" class="meta"></div>
+        </div>
+        <div class="queue-actions">
+          <button id="clearDone" type="button" class="btn-link">Clear finished</button>
+          <button id="openFolder2" type="button" class="btn-soft">Open folder</button>
+        </div>
+      </div>
+      <ul id="queueList" class="queue-list"></ul>
     </section>
 
     <footer class="foot">
