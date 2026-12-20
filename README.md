@@ -1,16 +1,18 @@
-# Media Downloader
+# Media Downloader and Converter
 
 A small **local web app** for downloading video and images from YouTube,
-Facebook, Instagram, TikTok, and X (Twitter). It runs entirely on your own
-machine — paste a link in your browser, pick options, and the files land in a
-folder of your choosing.
+Facebook, Instagram, TikTok, and X (Twitter), and for converting audio and video
+files you already have (MP4 to MP3 and more). It runs entirely on your own
+machine — paste a link or pick a file in your browser, choose options, and the
+files land in a folder of your choosing.
 
 Built on two engines:
 
 - [**yt-dlp**](https://github.com/yt-dlp/yt-dlp) — videos & audio
 - [**gallery-dl**](https://github.com/mikf/gallery-dl) — image posts & galleries
 
-plus **ffmpeg** (merging HD video+audio, MP3 conversion, embedding subtitles).
+plus **ffmpeg** (merging HD video+audio, MP3 conversion, embedding subtitles,
+converting local files).
 
 ## Features
 
@@ -24,6 +26,12 @@ plus **ffmpeg** (merging HD video+audio, MP3 conversion, embedding subtitles).
 - 📁 **Choose where to save** — native folder picker (or paste any path); remembered between sessions
 - 🔎 **Reveal in Explorer** — jump straight to any downloaded file
 - 📊 Live progress with speed and ETA
+- 🔄 **Convert files on your computer** — pick one or more audio/video files and
+  convert them to MP3, WAV, M4A, AAC, FLAC or OGG (audio) or MP4, MOV, MKV or
+  WebM (video). Copies go to the "Save to" folder; the originals are never
+  changed or overwritten (a clashing name gets " (converted)" added). Video
+  formats use H.264 + AAC (the Mac's hardware encoder when available), WebM uses
+  VP9 + Opus.
 
 ## Quick start (Windows)
 
@@ -35,7 +43,7 @@ dependencies the first time, then launches the app and opens your browser at
 
 ### Dock app (no Terminal)
 
-Run this once to build **Media Downloader.app** in `~/Applications`:
+Run this once to build **Media Downloader and Converter.app** in `~/Applications`:
 
 ```bash
 mac/build-app.sh
@@ -49,7 +57,7 @@ Open it from `~/Applications` (or Spotlight), then right-click its Dock icon →
 - **Click again** while it's running to bring the page back.
 - **Quit** (right-click the Dock icon) to stop it.
 
-Output goes to `~/Library/Logs/Media Downloader.log`. The app remembers this
+Output goes to `~/Library/Logs/Media Downloader and Converter.log`. The app remembers this
 folder's location, so re-run `mac/build-app.sh` if you move the project. The icon
 is `mac/AppIcon.png`, drawn by `mac/make_icon.py`.
 

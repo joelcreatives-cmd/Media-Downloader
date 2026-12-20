@@ -1,5 +1,5 @@
 #!/bin/bash
-# ===== Media Downloader launcher (macOS) =====
+# ===== Media Downloader and Converter launcher (macOS) =====
 # Double-click in Finder. The macOS counterpart of run.bat.
 cd "$(dirname "$0")" || exit 1
 
@@ -40,5 +40,5 @@ else
 fi
 
 echo
-echo "Starting Media Downloader..."
+echo "Starting Media Downloader and Converter..."
 "$VENV_PY" app.py

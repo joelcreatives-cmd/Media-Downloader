@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build "Media Downloader.app": a Dock-friendly launcher with the app icon.
+# Build "Media Downloader and Converter.app": a Dock-friendly launcher with the app icon.
 #   Click it   -> starts the app in the background (no Terminal) and opens the page
 #   Click again while running -> reopens the page
 #   Quit       -> stops the app
@@ -8,7 +8,7 @@ set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PROJECT="$(cd "$HERE/.." && pwd)"
 DEST="${1:-$HOME/Applications}"
-APP="$DEST/Media Downloader.app"
+APP="$DEST/Media Downloader and Converter.app"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -38,12 +38,12 @@ on startApp()
 	try
 		do shell script "test -x " & quoted form of (projectDir & "/.venv/bin/python")
 	on error
-		display notification "Setting things up for the first launch. This takes about a minute." with title "Media Downloader"
+		display notification "Setting things up for the first launch. This takes about a minute." with title "Media Downloader and Converter"
 	end try
 	try
 		do shell script quoted form of (projectDir & "/mac/launch.sh")
 	on error errMsg
-		display alert "Media Downloader couldn't start" message errMsg as critical
+		display alert "Media Downloader and Converter couldn't start" message errMsg as critical
 	end try
 end startApp
 
@@ -55,13 +55,18 @@ APPLESCRIPT
 
 mkdir -p "$DEST"
 rm -rf "$APP"
+# The launcher used to be called "Media Downloader.app"; remove that old copy.
+OLD="$DEST/Media Downloader.app"
+if [ -d "$OLD" ] && grep -q "com.joelcreatives.mediadownloader" "$OLD/Contents/Info.plist" 2>/dev/null; then
+  rm -rf "$OLD"
+fi
 osacompile -s -o "$APP" "$WORK/main.applescript"
 
 # 3. Icon, name and bundle id
 cp "$WORK/AppIcon.icns" "$APP/Contents/Resources/applet.icns"
 PL="$APP/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleName Media Downloader" "$PL"
-/usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Media Downloader" "$PL" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Set :CFBundleName Media Downloader and Converter" "$PL"
+/usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Media Downloader and Converter" "$PL" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :CFBundleIdentifier string com.joelcreatives.mediadownloader" "$PL" 2>/dev/null \
   || /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier com.joelcreatives.mediadownloader" "$PL"
 # The applet's asset catalog would override our .icns with the stock script icon.

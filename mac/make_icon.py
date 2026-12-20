@@ -1,4 +1,4 @@
-"""Draw the Media Downloader app icon (1024x1024 PNG, macOS icon grid).
+"""Draw the Media Downloader and Converter app icon (1024x1024 PNG, macOS icon grid).
 
 Same mark as the web page header: a pink -> orange rounded square with a white
 download arrow. Run:  uv run --with pillow python mac/make_icon.py

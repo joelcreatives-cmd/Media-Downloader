@@ -412,16 +412,16 @@ async function runNext() {
   item.status = "running";
   item.error = "";
   try {
-    if (!item.params.content || item.want === "auto" || !item.title) await resolveItem(item);
+    if (item.kind !== "convert" && (!item.params.content || item.want === "auto" || !item.title)) await resolveItem(item);
     item.stage = "Starting…";
     renderQueue();
-    const res = await fetch("/api/download", {
+    const res = await fetch(item.kind === "convert" ? "/api/convert" : "/api/download", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(item.params),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Could not start download.");
+    if (!res.ok) throw new Error(data.error || (item.kind === "convert" ? "Could not start converting." : "Could not start download."));
     await followJob(item, data.job_id);
   } catch (e) {
     item.status = "error";
@@ -456,6 +456,9 @@ function followJob(item, jobId) {
         if (d.speed) stats.push(`${fmtBytes(d.speed)}/s`);
         if (d.eta) stats.push(`ETA ${fmtDuration(d.eta)}`);
         item.stats = stats.join("  ·  ");
+      } else if (d.status === "converting") {
+        item.pct = d.percent || 0;
+        item.stats = `${Math.round(item.pct)}%`;
       } else if (d.status === "images") {
         item.pct = -1;
         item.stage = "Downloading media";
@@ -472,7 +475,7 @@ function followJob(item, jobId) {
         end();
       } else if (d.status === "error") {
         item.status = "error";
-        item.error = d.message || "Download failed.";
+        item.error = d.message || (item.kind === "convert" ? "Conversion failed." : "Download failed.");
         end();
       }
       renderQueue();
@@ -531,7 +534,7 @@ function renderQueue() {
   const failed = queue.filter((q) => q.status === "error").length;
   const waiting = queue.filter((q) => q.status === "waiting").length;
   const parts = [`${done} of ${queue.length} done`];
-  if (running) parts.push("downloading");
+  if (running) parts.push(running.kind === "convert" ? "converting" : "downloading");
   if (waiting) parts.push(`${waiting} waiting`);
   if (failed) parts.push(`${failed} failed`);
   $("queueSummary").textContent = parts.join(" · ");
@@ -556,9 +559,9 @@ function renderQueue() {
     actions.className = "q-actions";
 
     if (item.status === "waiting") {
-      actions.appendChild(smallBtn("Remove", "Take this link out of the queue", () => removeItem(item.id)));
+      actions.appendChild(smallBtn("Remove", "Take this out of the queue", () => removeItem(item.id)));
     } else if (item.status === "error") {
-      actions.appendChild(smallBtn("Retry", "Try this link again", () => retryItem(item.id)));
+      actions.appendChild(smallBtn("Retry", "Try again", () => retryItem(item.id)));
       actions.appendChild(smallBtn("Remove", "", () => removeItem(item.id)));
     } else if (item.status === "done") {
       if (item.files.length === 1) {
@@ -673,6 +676,72 @@ async function browseCookieFile() {
   }
 }
 
+// ---- convert local files -------------------------------------------------------
+// Files picked on this computer are converted one by one through the same queue.
+let convFiles = [];
+const baseName = (p) => p.split(/[\\/]/).pop();
+
+function renderConvFiles() {
+  const ul = $("convList");
+  ul.innerHTML = "";
+  convFiles.forEach((p) => {
+    const li = document.createElement("li");
+    li.textContent = baseName(p);
+    li.title = p;
+    ul.appendChild(li);
+  });
+  ul.classList.toggle("hidden", !convFiles.length);
+  $("convClear").classList.toggle("hidden", !convFiles.length);
+  const n = convFiles.length;
+  $("convStart").disabled = !n;
+  $("convStart").textContent = n > 1 ? `Convert ${n} files` : "Convert";
+  if ($("convPick")) $("convPick").textContent = n ? "Add more files…" : "Choose files…";
+}
+
+async function pickConvFiles() {
+  const btn = $("convPick");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/browse-media", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    const data = await res.json();
+    if (data.paths) {
+      data.paths.forEach((p) => { if (!convFiles.includes(p)) convFiles.push(p); });
+      renderConvFiles();
+    } else if (data.unsupported) {
+      alert("File picker isn't available here.");
+    } else if (data.error) {
+      alert(data.error);
+    }
+  } catch (e) {
+    alert("Could not open the file picker.");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function startConvert() {
+  const pathInput = $("convPath");
+  if (pathInput && pathInput.value.trim()) convFiles = [pathInput.value.trim()];
+  if (!convFiles.length) return;
+  const format = $("convFormat").value;
+  const label = $("convFormat").selectedOptions[0].textContent;
+  convFiles.forEach((path) => {
+    enqueue({
+      kind: "convert",
+      url: path,
+      title: `${baseName(path)} → ${label}`,
+      params: { path, format, dest: currentDest() },
+    });
+  });
+  convFiles = [];
+  if (pathInput) pathInput.value = "";
+  renderConvFiles();
+}
+
 // ---- wire up ---------------------------------------------------------------
 // Restore the saved destination folder (falls back to the server default)
 (function init() {
@@ -696,6 +765,12 @@ $("bulkAdd").addEventListener("click", addBulkToQueue);
 $("bulkCancel").addEventListener("click", () => { bulkLinks = []; hide($("bulk")); });
 $("bulkType").addEventListener("change", syncBulkOptions);
 $("clearDone").addEventListener("click", clearFinished);
+if ($("convPick")) $("convPick").addEventListener("click", pickConvFiles);
+if ($("convPath")) $("convPath").addEventListener("input", () => {
+  $("convStart").disabled = !$("convPath").value.trim();
+});
+$("convStart").addEventListener("click", startConvert);
+$("convClear").addEventListener("click", () => { convFiles = []; renderConvFiles(); });
 window.addEventListener("beforeunload", (e) => {
   // Leaving the page drops the queue; warn while work is pending.
   if (queue.some((q) => q.status === "waiting" || q.status === "running")) {

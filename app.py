@@ -1,10 +1,11 @@
 """
-Media Downloader — local web app.
+Media Downloader and Converter — local web app.
 
 A friendly web UI on top of two engines:
   * yt-dlp     — videos & audio (YouTube, Facebook, Instagram, TikTok, X, …)
   * gallery-dl — image posts & mixed-media galleries
-plus ffmpeg (merging HD video+audio, MP3 conversion, embedding subtitles).
+plus ffmpeg (merging HD video+audio, MP3 conversion, embedding subtitles, and
+converting files already on this computer to another audio/video format).
 
 Run with:  python app.py   (or double-click run.bat on Windows)
 Then open: http://127.0.0.1:5005
@@ -415,6 +416,61 @@ def pick_file():
     return None
 
 
+def pick_media_files():
+    """Show a native multi-select picker for audio/video files; return a list."""
+    title = "Choose audio or video files to convert"
+    if os.name == "nt":
+        ps = (
+            "Add-Type -AssemblyName System.Windows.Forms;"
+            "$o = New-Object System.Windows.Forms.Form; $o.TopMost = $true;"
+            "$d = New-Object System.Windows.Forms.OpenFileDialog;"
+            f'$d.Title = "{title}"; $d.Multiselect = $true;'
+            '$d.Filter = "Audio and video|' + ";".join("*" + e for e in CONVERT_INPUT_EXTS)
+            + '|All files (*.*)|*.*";'
+            "if ($d.ShowDialog($o) -eq [System.Windows.Forms.DialogResult]::OK) "
+            "{ [Console]::Out.Write(($d.FileNames -join \"`n\")) }; $o.Dispose()"
+        )
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", ps],
+            capture_output=True, text=True,
+        )
+        return [p for p in (proc.stdout or "").splitlines() if p.strip()]
+
+    if sys.platform == "darwin":
+        script = (
+            'tell application "System Events" to activate\n'
+            f'set fs to choose file with prompt "{title}" with multiple selections allowed\n'
+            "set out to \"\"\n"
+            "repeat with f in fs\n"
+            "  set out to out & POSIX path of f & linefeed\n"
+            "end repeat\n"
+            "return out"
+        )
+        proc = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+        return [p for p in (proc.stdout or "").splitlines() if p.strip()]
+
+    if TK_AVAILABLE:
+        result = {}
+
+        def run_dialog():
+            root = tkinter.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            result["paths"] = filedialog.askopenfilenames(
+                title=title,
+                filetypes=[("Audio and video", " ".join("*" + e for e in CONVERT_INPUT_EXTS)),
+                           ("All files", "*.*")],
+            )
+            root.destroy()
+
+        worker = threading.Thread(target=run_dialog)
+        worker.start()
+        worker.join()
+        return list(result.get("paths") or [])
+
+    return []
+
+
 # --------------------------------------------------------------------------- #
 #  Engine 1: yt-dlp (video / audio)                                           #
 # --------------------------------------------------------------------------- #
@@ -612,6 +668,149 @@ class CompatMP4PP(PostProcessor):
         if path:
             info["filepath"] = make_compatible(path, self._on_start)
         return [], info
+
+
+# --------------------------------------------------------------------------- #
+#  Converter: local files -> another audio/video format (ffmpeg)               #
+# --------------------------------------------------------------------------- #
+CONVERT_INPUT_EXTS = (
+    ".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".flv", ".wmv", ".mpg", ".mpeg",
+    ".3gp", ".ts", ".mts", ".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".oga",
+    ".opus", ".wma", ".aiff", ".aif", ".alac",
+)
+
+# Output formats offered in the UI: extension, kind, label.
+CONVERT_FORMATS = {
+    "mp3": ("audio", "MP3"),
+    "wav": ("audio", "WAV"),
+    "m4a": ("audio", "M4A"),
+    "aac": ("audio", "AAC"),
+    "flac": ("audio", "FLAC"),
+    "ogg": ("audio", "OGG"),
+    "mp4": ("video", "MP4"),
+    "mov": ("video", "MOV"),
+    "mkv": ("video", "MKV"),
+    "webm": ("video", "WebM"),
+}
+
+
+def _ffmpeg_exe():
+    return os.path.join(FFMPEG_DIR, "ffmpeg") if FFMPEG_DIR else "ffmpeg"
+
+
+def _probe_duration(path):
+    """Length of a media file in seconds (0 if unknown), from `ffmpeg -i`."""
+    out = subprocess.run([_ffmpeg_exe(), "-hide_banner", "-i", path],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace").stderr
+    m = re.search(r"Duration: (\d+):(\d+):(\d+(?:\.\d+)?)", out)
+    if not m:
+        return 0.0
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+
+
+def unique_output(base_dir, src, ext):
+    """A path in base_dir named after src with the new extension that never
+    collides with an existing file (so the original is never overwritten)."""
+    stem = os.path.splitext(os.path.basename(src))[0]
+    candidate = os.path.join(base_dir, f"{stem}.{ext}")
+    n = 1
+    while os.path.exists(candidate):
+        suffix = " (converted)" if n == 1 else f" (converted {n})"
+        candidate = os.path.join(base_dir, f"{stem}{suffix}.{ext}")
+        n += 1
+    return candidate
+
+
+def convert_cmd(src, dst, fmt, vcodec, acodec):
+    """ffmpeg arguments that turn `src` into `dst` in the chosen format."""
+    kind = CONVERT_FORMATS[fmt][0]
+    cmd = [_ffmpeg_exe(), "-y", "-hide_banner", "-nostats", "-loglevel", "error",
+           "-progress", "pipe:1", "-i", src]
+
+    if kind == "audio":
+        cmd += ["-map", "0:a:0", "-vn", "-sn", "-map_metadata", "0"]
+        cmd += {
+            "mp3": ["-c:a", "libmp3lame", "-b:a", "192k"],
+            "wav": ["-c:a", "pcm_s16le"],
+            "m4a": ["-c:a", "copy"] if acodec == "aac" else ["-c:a", "aac", "-b:a", "192k"],
+            "aac": (["-c:a", "copy"] if acodec == "aac" else ["-c:a", "aac", "-b:a", "192k"])
+            + ["-f", "adts"],
+            "flac": ["-c:a", "flac"],
+            "ogg": ["-c:a", "libvorbis", "-q:a", "5"],
+        }[fmt]
+        return cmd + [dst]
+
+    cmd += ["-map", "0:v:0", "-map", "0:a:0?", "-sn", "-map_metadata", "0"]
+    if fmt == "webm":
+        # WebM only holds VP8/VP9/AV1 + Vorbis/Opus.
+        v = ["-c:v", "copy"] if vcodec in ("vp9", "vp8", "av1") else [
+            "-c:v", "libvpx-vp9", "-crf", "32", "-b:v", "0", "-row-mt", "1",
+            "-deadline", "good", "-cpu-used", "4", "-pix_fmt", "yuv420p"]
+        a = ["-c:a", "copy"] if acodec in ("opus", "vorbis") else ["-c:a", "libopus", "-b:a", "160k"]
+        return cmd + v + a + [dst]
+
+    # MP4 / MOV / MKV: the same H.264 + AAC the downloads use (hardware encoder
+    # on the Mac), copying streams that are already in that shape.
+    if vcodec == "h264":
+        cmd += ["-c:v", "copy"]
+    elif sys.platform == "darwin":
+        cmd += ["-c:v", "h264_videotoolbox", "-q:v", "65", "-profile:v", "high",
+                "-pix_fmt", "yuv420p"]
+    else:
+        cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                "-profile:v", "high", "-pix_fmt", "yuv420p"]
+    cmd += ["-c:a", "copy"] if acodec in ("", "aac") else ["-c:a", "aac", "-b:a", "192k"]
+    if fmt in ("mp4", "mov"):
+        cmd += ["-movflags", "+faststart"]
+    return cmd + [dst]
+
+
+def run_convert(job_id, src, fmt, base_dir):
+    """Convert one local file, streaming percent progress to the job."""
+    try:
+        vcodec, acodec = _probe_codecs(src)
+        kind = CONVERT_FORMATS[fmt][0]
+        if kind == "audio" and not acodec:
+            raise RuntimeError("This file has no audio track to convert.")
+        if kind == "video" and not vcodec:
+            raise RuntimeError("This file has no video, so it can't become a video "
+                               "format. Pick an audio format instead.")
+        duration = _probe_duration(src)
+        os.makedirs(base_dir, exist_ok=True)
+        dst = unique_output(base_dir, src, fmt)
+        tmp = dst + ".part"
+        cmd = convert_cmd(src, tmp, fmt, vcodec, acodec)
+        # ffmpeg picks the container from the extension; tell it explicitly
+        # because the temp file ends in .part.
+        if "-f" not in cmd:
+            muxer = {"mkv": "matroska", "m4a": "ipod", "ogg": "ogg"}.get(fmt, fmt)
+            cmd = cmd[:-1] + ["-f", muxer, cmd[-1]]
+
+        push(job_id, {"status": "processing", "stage": f"Converting to {CONVERT_FORMATS[fmt][1]}"})
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                text=True, encoding="utf-8", errors="replace")
+        err = []
+        drain = threading.Thread(target=lambda: err.extend(proc.stderr), daemon=True)
+        drain.start()
+        last = -1.0
+        for line in proc.stdout:
+            key, _, val = line.strip().partition("=")
+            if key == "out_time_us" and duration and val.isdigit():
+                pct = min(99.9, round(int(val) / 1e6 / duration * 100, 1))
+                if pct - last >= 0.5:
+                    last = pct
+                    push(job_id, {"status": "converting", "percent": pct})
+        proc.wait()
+        drain.join(timeout=2)
+        if proc.returncode != 0 or not os.path.exists(tmp):
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            tail = "".join(err).strip().splitlines()[-1:] or ["ffmpeg failed."]
+            raise RuntimeError(tail[0])
+        os.replace(tmp, dst)
+        push(job_id, {"status": "complete", "files": [dst], "dest": base_dir, "count": 1})
+    except Exception as exc:  # noqa: BLE001
+        push(job_id, {"status": "error", "message": str(exc)})
 
 
 def run_ytdlp(job_id, params, base_dir):
@@ -959,6 +1158,55 @@ def api_browse_file():
     return jsonify({"cancelled": True})
 
 
+@app.route("/api/browse-media", methods=["POST"])
+def api_browse_media():
+    """Open a native multi-file picker for audio/video files to convert."""
+    if not BROWSE_AVAILABLE:
+        return jsonify({"unsupported": True}), 200
+    if not _dialog_lock.acquire(blocking=False):
+        return jsonify({"error": "A dialog is already open."}), 409
+    try:
+        chosen = pick_media_files()
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"error": str(exc)}), 500
+    finally:
+        _dialog_lock.release()
+    paths = [os.path.normpath(p) for p in chosen if os.path.isfile(p)]
+    if paths:
+        return jsonify({"paths": paths})
+    return jsonify({"cancelled": True})
+
+
+@app.route("/api/convert", methods=["POST"])
+def api_convert():
+    """Start converting one local file; progress comes from /api/progress."""
+    params = request.json or {}
+    fmt = (params.get("format") or "").lower()
+    if fmt not in CONVERT_FORMATS:
+        return jsonify({"error": "Pick an output format."}), 400
+    src = os.path.abspath(os.path.expanduser(str(params.get("path") or "").strip()))
+    if not os.path.isfile(src):
+        return jsonify({"error": "That file no longer exists."}), 400
+    if not FFMPEG_DIR and not shutil.which("ffmpeg"):
+        return jsonify({"error": "ffmpeg was not found, so files can't be converted."}), 400
+
+    base_dir = resolve_dest(params.get("dest"))
+    try:
+        os.makedirs(base_dir, exist_ok=True)
+        probe = os.path.join(base_dir, ".yt_write_test")
+        with open(probe, "w") as fh:
+            fh.write("ok")
+        os.remove(probe)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify({"error": f"Can't save to that folder: {exc}"}), 400
+    KNOWN_DESTS.add(os.path.realpath(base_dir))
+
+    job_id = uuid.uuid4().hex
+    JOBS[job_id] = {"q": queue.Queue(), "files": [], "finished": False}
+    threading.Thread(target=run_convert, args=(job_id, src, fmt, base_dir), daemon=True).start()
+    return jsonify({"job_id": job_id})
+
+
 @app.route("/api/open-folder", methods=["POST"])
 def api_open_folder():
     requested = resolve_dest((request.json or {}).get("dest"))
@@ -1057,7 +1305,7 @@ def free_port(port):
 if __name__ == "__main__":
     free_port(PORT)
     print("=" * 60)
-    print("  Media Downloader")
+    print("  Media Downloader and Converter")
     print(f"  Default downloads: {DOWNLOAD_DIR}")
     print(f"  ffmpeg:     {'ok' if FFMPEG_DIR else 'NOT FOUND'}")
     print(f"  gallery-dl: {'ok' if GALLERYDL_OK else 'NOT INSTALLED (images disabled)'}")

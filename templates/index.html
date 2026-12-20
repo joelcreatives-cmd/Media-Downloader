@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Media Downloader — video, audio & images</title>
-  <meta name="description" content="Download video, audio and images from YouTube, Facebook, Instagram, TikTok and X — right on your machine." />
+  <title>Media Downloader and Converter — download &amp; convert video, audio &amp; images</title>
+  <meta name="description" content="Download video, audio and images from YouTube, Facebook, Instagram, TikTok and X — and convert audio and video files — right on your machine." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -36,11 +36,11 @@
             <path d="M16 33h16" stroke="#fff" stroke-width="3" stroke-linecap="round" />
           </svg>
         </span>
-        <span class="brand-name">Media Downloader</span>
+        <span class="brand-name">Media Downloader and Converter</span>
       </div>
 
       <h1 class="headline">Download any video, audio or <span class="grad">image</span></h1>
-      <p class="sub">YouTube, Facebook, Instagram, TikTok &amp; X — videos, MP3s and full photo galleries. Paste a link and grab it. Runs entirely on your machine.</p>
+      <p class="sub">YouTube, Facebook, Instagram, TikTok &amp; X — videos, MP3s and full photo galleries. Paste a link and grab it, or convert a file you already have (MP4 to MP3 and more). Runs entirely on your machine.</p>
     </header>
 
     {% if not ffmpeg_ok %}
@@ -89,6 +89,7 @@
       <span class="chip"><span class="dot"></span> Images &amp; galleries</span>
       <span class="chip"><span class="dot"></span> Playlists in bulk</span>
       <span class="chip"><span class="dot"></span> Queue many links</span>
+      <span class="chip"><span class="dot"></span> Convert local files</span>
     </div>
 
     <div id="fetchMsg" class="msg"></div>
@@ -105,6 +106,45 @@
         <button id="browse" type="button" class="btn-soft">Browse…</button>
         {% endif %}
       </div>
+    </section>
+
+    <!-- Convert files already on this computer -->
+    <section id="convert" class="card convert-card">
+      <div class="save-head">
+        <span class="field-label">Convert a file on this computer</span>
+        <button id="convClear" type="button" class="btn-link hidden">Clear</button>
+      </div>
+      <p class="meta conv-note">Pick audio or video files, choose a format, and the converted copies are saved to the “Save to” folder. Your originals are never changed.</p>
+      <ul id="convList" class="bulk-list hidden"></ul>
+      <div class="options conv-options">
+        <div class="opt">
+          {% if browse_available %}
+          <button id="convPick" type="button" class="btn-soft">Choose files…</button>
+          {% else %}
+          <input id="convPath" type="text" placeholder="Paste the full path of a file" spellcheck="false" autocomplete="off" />
+          {% endif %}
+        </div>
+        <div class="opt">
+          <label for="convFormat">Convert to</label>
+          <select id="convFormat">
+            <optgroup label="Audio">
+              <option value="mp3" selected>MP3</option>
+              <option value="wav">WAV</option>
+              <option value="m4a">M4A</option>
+              <option value="aac">AAC</option>
+              <option value="flac">FLAC</option>
+              <option value="ogg">OGG</option>
+            </optgroup>
+            <optgroup label="Video">
+              <option value="mp4">MP4</option>
+              <option value="mov">MOV</option>
+              <option value="mkv">MKV</option>
+              <option value="webm">WebM</option>
+            </optgroup>
+          </select>
+        </div>
+      </div>
+      <button id="convStart" type="button" class="btn-primary big" disabled>Convert</button>
     </section>
 
     <!-- Preview / options -->

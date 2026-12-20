@@ -1,5 +1,5 @@
 @echo off
-REM ===== Media Downloader launcher (Windows) =====
+REM ===== Media Downloader and Converter launcher (Windows) =====
 cd /d "%~dp0"
 
 REM Call the venv's Python directly by relative path. Do NOT rely on
@@ -25,7 +25,7 @@ echo Installing/updating dependencies...
 "%VENV_PY%" -m pip install -r requirements.txt
 
 echo.
-echo Starting Media Downloader...
+echo Starting Media Downloader and Converter...
 "%VENV_PY%" app.py
 
 pause

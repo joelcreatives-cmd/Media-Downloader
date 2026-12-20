@@ -1,11 +1,11 @@
 #!/bin/bash
-# Start Media Downloader in the background (no Terminal) and open it in the browser.
-# Called by "Media Downloader.app"; safe to run again while it's already running.
+# Start Media Downloader and Converter in the background (no Terminal) and open it in the browser.
+# Called by "Media Downloader and Converter.app"; safe to run again while it's already running.
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$DIR" || exit 1
 PORT=5005
 URL="http://127.0.0.1:$PORT/"
-LOG="$HOME/Library/Logs/Media Downloader.log"
+LOG="$HOME/Library/Logs/Media Downloader and Converter.log"
 
 # Apps started from the Dock get a bare PATH. Add the places uv, Deno, Node and
 # Homebrew live so the YouTube helpers (Deno, the Node PO-token server) are found.

@@ -1,5 +1,5 @@
 /* ----------------------------------------------------------------------- *
- *  Media Downloader — UI theme
+ *  Media Downloader and Converter — UI theme
  *  Glassmorphic dark interface with an animated "aurora" background, an
  *  Inter type system and a pink -> orange gradient accent.
  *  Layout is driven by CSS variables so the look can be retuned in one place.
@@ -653,3 +653,11 @@ input[type="checkbox"]:checked::after {
   border-radius: 0;
   padding: 15px 0;
 }
+
+/* ---------- Convert local files ---------- */
+.convert-card { padding: 18px 20px; }
+.conv-note { margin: 6px 0 0; }
+.conv-options { align-items: flex-end; }
+.conv-options #convPath { min-width: 280px; }
+.conv-options .btn-soft { min-height: 43px; }
+.convert-card .btn-primary.big:disabled { opacity: 0.5; cursor: not-allowed; }
