@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⬇️</text></svg>" />
 </head>
-<body>
+<body data-tab="download">
   <!-- Ambient animated background -->
   <div class="aurora" aria-hidden="true">
     <span class="blob blob-1"></span>
@@ -39,9 +39,22 @@
         <span class="brand-name">Media Downloader and Converter</span>
       </div>
 
-      <h1 class="headline">Download any video, audio or <span class="grad">image</span></h1>
-      <p class="sub">YouTube, Facebook, Instagram, TikTok &amp; X — videos, MP3s and full photo galleries. Paste a link and grab it, or convert a file you already have (MP4 to MP3 and more). Runs entirely on your machine.</p>
+      <h1 class="headline tab-download">Download any video, audio or <span class="grad">image</span></h1>
+      <p class="sub tab-download">YouTube, Facebook, Instagram, TikTok &amp; X — videos, MP3s and full photo galleries. Paste a link and grab it. Runs entirely on your machine.</p>
+      <h1 class="headline tab-convert">Convert any <span class="grad">audio or video</span> file</h1>
+      <p class="sub tab-convert">Turn a file you already have into another format: MP4 to MP3, WAV, FLAC, MOV and more. Runs entirely on your machine — nothing is uploaded.</p>
     </header>
+
+    <nav class="tabs" role="tablist" aria-label="Mode">
+      <button type="button" class="tab" role="tab" id="tabDownload" data-tab="download" aria-selected="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 20h14" /></svg>
+        Download
+      </button>
+      <button type="button" class="tab" role="tab" id="tabConvert" data-tab="convert" aria-selected="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3.5-3.5M20 16H7l3.5 3.5" /></svg>
+        Convert
+      </button>
+    </nav>
 
     {% if not ffmpeg_ok %}
     <div class="banner warn">
@@ -57,7 +70,7 @@
     {% endif %}
 
     <!-- Search / link bar -->
-    <div class="search">
+    <div class="search tab-download">
       <div class="link-fields">
         <div id="linkRows"></div>
         <button id="addLink" type="button" class="add-link" title="Add another link field">
@@ -84,15 +97,14 @@
       </div>
     </template>
 
-    <div class="chips" aria-hidden="true">
+    <div class="chips tab-download" aria-hidden="true">
       <span class="chip"><span class="dot"></span> Video &amp; audio (MP3)</span>
       <span class="chip"><span class="dot"></span> Images &amp; galleries</span>
       <span class="chip"><span class="dot"></span> Playlists in bulk</span>
       <span class="chip"><span class="dot"></span> Queue many links</span>
-      <span class="chip"><span class="dot"></span> Convert local files</span>
     </div>
 
-    <div id="fetchMsg" class="msg"></div>
+    <div id="fetchMsg" class="msg tab-download"></div>
 
     <!-- Save to -->
     <section class="card save-card">
@@ -109,7 +121,7 @@
     </section>
 
     <!-- Convert files already on this computer -->
-    <section id="convert" class="card convert-card">
+    <section id="convert" class="card convert-card tab-convert">
       <div class="save-head">
         <span class="field-label">Convert a file on this computer</span>
         <button id="convClear" type="button" class="btn-link hidden">Clear</button>
@@ -148,7 +160,7 @@
     </section>
 
     <!-- Preview / options -->
-    <section id="preview" class="card hidden">
+    <section id="preview" class="card tab-download hidden">
       <div class="media">
         <img id="thumb" alt="" />
         <div class="info">
@@ -207,7 +219,7 @@
     </section>
 
     <!-- Several links pasted: options for the whole batch -->
-    <section id="bulk" class="card hidden">
+    <section id="bulk" class="card tab-download hidden">
       <div class="bulk-head">
         <div>
           <div id="bulkTitle" class="title"></div>

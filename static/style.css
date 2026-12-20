@@ -661,3 +661,37 @@ input[type="checkbox"]:checked::after {
 .conv-options #convPath { min-width: 280px; }
 .conv-options .btn-soft { min-height: 43px; }
 .convert-card .btn-primary.big:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ---------- Download / Convert tabs ---------- */
+.tabs {
+  display: flex;
+  gap: 4px;
+  width: fit-content;
+  margin: 0 auto 22px;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s;
+}
+.tab svg { width: 16px; height: 16px; }
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] { color: #fff; background: var(--accent-grad); }
+.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body[data-tab="download"] .tab-convert,
+body[data-tab="convert"] .tab-download { display: none !important; }

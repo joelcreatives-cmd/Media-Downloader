@@ -742,6 +742,20 @@ function startConvert() {
   renderConvFiles();
 }
 
+// ---- tabs ------------------------------------------------------------------------
+// Download and Convert share the "Save to" folder and the queue; the tab only
+// changes which inputs are shown. The last tab used is remembered.
+const TAB_KEY = "ytdl_tab";
+
+function setTab(name) {
+  if (name !== "convert") name = "download";
+  document.body.dataset.tab = name;
+  document.querySelectorAll(".tab").forEach((t) => {
+    t.setAttribute("aria-selected", String(t.dataset.tab === name));
+  });
+  localStorage.setItem(TAB_KEY, name);
+}
+
 // ---- wire up ---------------------------------------------------------------
 // Restore the saved destination folder (falls back to the server default)
 (function init() {
@@ -757,6 +771,8 @@ function startConvert() {
   }
 })();
 
+setTab(localStorage.getItem(TAB_KEY));
+document.querySelectorAll(".tab").forEach((t) => t.addEventListener("click", () => setTab(t.dataset.tab)));
 $("fetch").addEventListener("click", go);
 $("addLink").addEventListener("click", () => addLinkRow());
 resetLinkRows();
