@@ -12,10 +12,10 @@ APP="$DEST/Media Downloader and Converter.app"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# 1. Icon: AppIcon.icns is ready-made (drawn by make_icon.py). It has no plain 16 or
+# 1. Icon: AppIcon.icns is a finished file (AppIcon.png is the 1024 px picture). It has no plain 16 or
 #    32 px pictures on purpose: with them, macOS puts the icon on a grey plate.
 ICON="$HERE/AppIcon.icns"
-[ -f "$ICON" ] || { echo "Missing $ICON (run mac/make_icon.py)" >&2; exit 1; }
+[ -f "$ICON" ] || { echo "Missing $ICON" >&2; exit 1; }
 
 # 2. A stay-open AppleScript applet, so it shows in the Dock while running
 #    and Quit can stop the server.
