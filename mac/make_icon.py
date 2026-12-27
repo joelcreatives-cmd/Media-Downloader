@@ -1,81 +1,74 @@
-"""Draw the Media Downloader and Converter app icon (1024x1024 PNG, macOS icon grid).
+"""Draw the Media Downloader and Converter app icon: AppIcon.png and AppIcon.icns.
 
-Same mark as the web page header: a pink -> orange rounded square with a white
-download arrow. Run:  uv run --with pillow python mac/make_icon.py
+An arrow dropping into a tray, black outline on a white tile (1024 px, macOS
+icon grid). The previous pink/orange icon is kept in mac/old-icon/.
+Run on a Mac:  uv run --with pillow python mac/make_icon.py [output folder]
 """
 import os
+import subprocess
+import sys
+import tempfile
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 S = 4                     # supersample, then shrink for smooth edges
 N = 1024 * S
 HERE = os.path.dirname(os.path.abspath(__file__))
+INK = (0x16, 0x15, 0x1B, 255)
+EDGE = (0xE4, 0xE3, 0xEA, 255)
+WHITE = (255, 255, 255, 255)
+LINE = 40
 
 
-def lerp(a, b, t):
-    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+def draw():
+    # Clear pixels are white underneath, so the tile's edge doesn't darken.
+    icon = Image.new("RGBA", (N, N), (255, 255, 255, 0))
+    d = ImageDraw.Draw(icon)
+
+    # White tile, 824 px with 185 px corners, and a 4 px hairline edge.
+    d.rounded_rectangle((100 * S, 100 * S, 924 * S - 1, 924 * S - 1), 185 * S,
+                        fill=WHITE, outline=EDGE, width=4 * S)
+
+    r = LINE / 2
+
+    def stroke(*points):
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            d.line((x0 * S, y0 * S, x1 * S, y1 * S), fill=INK, width=LINE * S)
+        for x, y in points:   # round ends and joins
+            d.ellipse(((x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S), fill=INK)
+
+    stroke((512, 272), (512, 602))                  # arrow stem
+    stroke((394, 484), (512, 602), (630, 484))      # arrow head
+
+    # Tray: sides, base, and two 52 px rounded corners.
+    stroke((272, 600), (272, 690))
+    stroke((752, 600), (752, 690))
+    stroke((324, 742), (700, 742))
+    o = 52 + r
+    for cx, start in ((324, 90), (700, 0)):
+        d.arc(((cx - o) * S, (690 - o) * S, (cx + o) * S, (690 + o) * S),
+              start, start + 90, fill=INK, width=LINE * S)
+
+    return icon.resize((1024, 1024), Image.LANCZOS)
 
 
 def main():
-    # macOS grid: 824px body centred on a 1024 canvas, ~185px corners.
-    box = (100 * S, 100 * S, 924 * S, 924 * S)
-    radius = 185 * S
+    out = sys.argv[1] if len(sys.argv) > 1 else HERE
+    icon = draw()
+    icon.save(os.path.join(out, "AppIcon.png"))
 
-    mask = Image.new("L", (N, N), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(box, radius, fill=255)
-
-    # Diagonal gradient #ff4d6d -> #ff8a4c, with a little depth at the bottom.
-    small = 256
-    grad = Image.new("RGB", (small, small))
-    px = grad.load()
-    top, bottom = (255, 77, 109), (255, 138, 76)
-    for y in range(small):
-        for x in range(small):
-            t = (x + y) / (2 * (small - 1))
-            r, g, b = lerp(top, bottom, t)
-            shade = 1 - 0.10 * (y / (small - 1))
-            px[x, y] = (round(r * shade), round(g * shade), round(b * shade))
-    grad = grad.resize((N, N), Image.BICUBIC)
-
-    icon = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-
-    # Soft drop shadow under the body.
-    shadow = Image.new("L", (N, N), 0)
-    ImageDraw.Draw(shadow).rounded_rectangle(
-        (box[0], box[1] + 14 * S, box[2], box[3] + 14 * S), radius, fill=95)
-    shadow = shadow.filter(ImageFilter.GaussianBlur(22 * S))
-    icon.paste((0, 0, 0, 255), (0, 0), shadow)
-
-    icon.paste(grad, (0, 0), mask)
-
-    # Gentle highlight across the top half.
-    hl = Image.new("L", (N, N), 0)
-    hd = ImageDraw.Draw(hl)
-    for i in range(0, 412 * S, S):
-        a = round(34 * (1 - i / (412 * S)))
-        hd.line([(0, box[1] + i), (N, box[1] + i)], fill=a)
-    icon.paste((255, 255, 255, 255), (0, 0), ImageChops.multiply(hl, mask))
-
-    # White download arrow + tray (the page's mark, scaled up).
-    d = ImageDraw.Draw(icon)
-    w = 70 * S
-    white = (255, 255, 255, 255)
-    cx = 512 * S
-
-    def stroke(points):
-        d.line(points, fill=white, width=w, joint="curve")
-        r = w // 2
-        for x, y in (points[0], points[-1]):
-            d.ellipse((x - r, y - r, x + r, y + r), fill=white)
-
-    stroke([(cx, 268 * S), (cx, 590 * S)])                       # stem
-    stroke([(cx - 150 * S, 440 * S), (cx, 590 * S), (cx + 150 * S, 440 * S)])  # head
-    stroke([(cx - 215 * S, 730 * S), (cx + 215 * S, 730 * S)])   # tray
-
-    icon = icon.resize((1024, 1024), Image.LANCZOS)
-    out = os.path.join(HERE, "AppIcon.png")
-    icon.save(out)
-    print(out)
+    # No plain 16 or 32 px pictures on purpose: with them, macOS puts the icon on
+    # a grey plate. It shrinks the 64 px one (32x32@2x) cleanly instead.
+    with tempfile.TemporaryDirectory() as tmp:
+        iconset = os.path.join(tmp, "AppIcon.iconset")
+        os.mkdir(iconset)
+        for s in (32, 128, 256, 512):
+            if s > 32:
+                icon.resize((s, s), Image.LANCZOS).save(f"{iconset}/icon_{s}x{s}.png")
+            icon.resize((s * 2, s * 2), Image.LANCZOS).save(f"{iconset}/icon_{s}x{s}@2x.png")
+        subprocess.run(["iconutil", "-c", "icns", iconset, "-o",
+                        os.path.join(out, "AppIcon.icns")], check=True)
+    print("Wrote AppIcon.png and AppIcon.icns to", out)
 
 
 if __name__ == "__main__":

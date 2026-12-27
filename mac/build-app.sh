@@ -12,14 +12,10 @@ APP="$DEST/Media Downloader and Converter.app"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-# 1. Icon: AppIcon.png -> AppIcon.icns
-ICONSET="$WORK/AppIcon.iconset"
-mkdir -p "$ICONSET"
-for s in 16 32 128 256 512; do
-  sips -z $s $s "$HERE/AppIcon.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-  sips -z $((s*2)) $((s*2)) "$HERE/AppIcon.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
-done
-iconutil -c icns "$ICONSET" -o "$WORK/AppIcon.icns"
+# 1. Icon: AppIcon.icns is ready-made (drawn by make_icon.py). It has no plain 16 or
+#    32 px pictures on purpose: with them, macOS puts the icon on a grey plate.
+ICON="$HERE/AppIcon.icns"
+[ -f "$ICON" ] || { echo "Missing $ICON (run mac/make_icon.py)" >&2; exit 1; }
 
 # 2. A stay-open AppleScript applet, so it shows in the Dock while running
 #    and Quit can stop the server.
@@ -63,7 +59,7 @@ fi
 osacompile -s -o "$APP" "$WORK/main.applescript"
 
 # 3. Icon, name and bundle id
-cp "$WORK/AppIcon.icns" "$APP/Contents/Resources/applet.icns"
+cp "$ICON" "$APP/Contents/Resources/applet.icns"
 PL="$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleName Media Downloader and Converter" "$PL"
 /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Media Downloader and Converter" "$PL" 2>/dev/null || true
