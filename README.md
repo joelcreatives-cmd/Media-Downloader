@@ -59,8 +59,7 @@ Open it from `~/Applications` (or Spotlight), then right-click its Dock icon →
 
 Output goes to `~/Library/Logs/Media Downloader and Converter.log`. The app remembers this
 folder's location, so re-run `mac/build-app.sh` if you move the project. The icon
-is `mac/AppIcon.icns`, a finished file; the original one and its script are in
-`mac/old-icon/`.
+is `mac/AppIcon.png`, drawn by `mac/make_icon.py`.
 
 ### Or with Terminal
 
