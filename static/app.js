@@ -756,6 +756,21 @@ function setTab(name) {
   localStorage.setItem(TAB_KEY, name);
 }
 
+// ---- small screens ---------------------------------------------------------------
+// Two texts are too long for a phone-wide field, so they get a shorter version there.
+const narrow = window.matchMedia("(max-width: 560px), (max-width: 700px) and (pointer: coarse)");
+const LINK_PLACEHOLDER = $("linkRowTpl").content.querySelector(".link-input").placeholder;
+const AUTO_LABEL = $("bulkType").options[0].textContent;
+
+function fitTexts() {
+  const text = narrow.matches ? "Paste a link…" : LINK_PLACEHOLDER;
+  $("linkRowTpl").content.querySelector(".link-input").placeholder = text;
+  linkInputs().forEach((i) => { i.placeholder = text; });
+  $("bulkType").options[0].textContent = narrow.matches ? "Auto (video or images)" : AUTO_LABEL;
+}
+narrow.addEventListener("change", fitTexts);
+fitTexts();
+
 // ---- wire up ---------------------------------------------------------------
 // Restore the saved destination folder (falls back to the server default)
 (function init() {

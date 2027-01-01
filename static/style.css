@@ -626,23 +626,6 @@ input[type="checkbox"]:checked::after {
   * { transition-duration: 0.001ms !important; }
 }
 
-/* ---------- Responsive ---------- */
-@media (max-width: 560px) {
-  .app { padding: 44px 16px 40px; }
-  .search { flex-direction: column; align-items: stretch; }
-  .search > .btn-primary { align-self: stretch; }
-  .btn-primary { min-width: 0; padding: 14px; }
-  .row { flex-direction: column; }
-  .media { flex-direction: column; }
-  .media img { width: 100%; height: auto; aspect-ratio: 16 / 9; }
-  .chips { gap: 8px; }
-  .chip { font-size: 0.76rem; padding: 6px 11px; }
-  .queue-head { flex-direction: column; }
-  .q-top { flex-wrap: wrap; }
-  .q-name { white-space: normal; }
-  .q-status, .q-bar { margin-left: 0; }
-}
-
 /* Link fields sit flush inside the search bar (beats the generic input style) */
 .search .link-input,
 .search .link-input:hover,
@@ -695,3 +678,83 @@ input[type="checkbox"]:checked::after {
 .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 body[data-tab="download"] .tab-convert,
 body[data-tab="convert"] .tab-download { display: none !important; }
+
+/* ---------- Responsive ----------
+   Kept last so these rules win over the ones above.
+   1. Narrow windows and phones: the layout.
+   2. Narrow windows and every touch screen: sizes for fingers.
+   A computer window wider than 560px gets neither. */
+@media (max-width: 560px) {
+  .app { padding: 32px 16px 40px; }
+  .search { flex-direction: column; align-items: stretch; }
+  .search > .btn-primary { align-self: stretch; }
+  .search-field { padding: 0 2px 0 10px; }
+  .btn-primary { min-width: 0; padding: 14px; }
+  .row { flex-direction: column; }
+  .chips { gap: 8px; }
+  .chip { font-size: 0.76rem; padding: 6px 11px; }
+
+  .media { flex-direction: column; }
+  .media img { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+  .info { width: 100%; }
+
+  /* Options: one per line, drop-downs as wide as the card */
+  .options { flex-direction: column; align-items: stretch; gap: 14px; }
+  .opt select { width: 100%; min-width: 0; }
+  .conv-options #convPath { min-width: 0; }
+  .cookienote { display: block; line-height: 1.5; }
+
+  /* Queue header: equal buttons; one alone takes the full width */
+  .queue-head { flex-direction: column; align-items: stretch; }
+  .queue-actions > button { flex: 1 1 0; min-width: 0; padding: 0 8px; }
+  .queue-actions .btn-link {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 0.9rem;
+  }
+
+  /* Queue item: number and title, then the status, then the buttons */
+  .q-item { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 11px; }
+  .q-top { display: contents; }
+  .q-name { align-self: center; line-height: 1.4; }
+  .q-status, .q-bar { grid-column: 2; margin-left: 0; }
+  .q-actions { order: 1; grid-column: 1 / -1; margin-top: 12px; }
+  .q-actions:empty { display: none; }
+  .q-btn { flex: 1 1 0; }
+}
+
+@media (max-width: 560px), (pointer: coarse) {
+  /* Clear of the home bar and of Safari's bottom bar */
+  .app { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+
+  /* Let the background run on behind the status bar and Safari's bar */
+  .aurora { inset: -140px 0; }
+
+  /* Under 16px an iPhone zooms in on a field when it is tapped */
+  input[type="text"], .search .link-input, #dest, .lang, select { font-size: 16px; }
+  input::placeholder { text-overflow: ellipsis; }
+
+  /* At least 44px to tap. The negative margins keep the text where it was. */
+  .tab, .add-link, .btn-soft, .queue-actions .btn-soft, .q-btn, #fileList .reveal, .lang { min-height: 44px; }
+  .row > .btn-soft, .conv-options .btn-soft { min-height: 48px; }
+  .btn-link { flex-shrink: 0; min-width: 44px; min-height: 44px; }
+  .save-head .btn-link, .bulk-head .btn-link { margin-block: -12px; }
+  .link-remove { width: 44px; height: 44px; }
+  .opt .check { min-height: 44px; }
+  .switch { display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; border-bottom: 0; text-decoration: underline dashed 1px; text-underline-offset: 5px; }
+
+  /* A finger cannot hover to read a cut-off name, so names and links wrap */
+  .title, .meta, .msg, .hint, .banner, .q-status { overflow-wrap: anywhere; }
+  .q-name { white-space: normal; overflow-wrap: anywhere; }
+  .bulk-list { max-height: 220px; }
+  .bulk-list li { position: relative; padding-left: 26px; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
+  .bulk-list li::before { position: absolute; left: 0; }
+}
+
+/* A phone on its side: less empty space above the tools */
+@media (max-height: 500px) and (pointer: coarse) {
+  .app { padding-top: 24px; }
+  .hero { margin-bottom: 20px; }
+  .brand { margin-bottom: 14px; }
+  .headline { margin-bottom: 10px; }
+}
